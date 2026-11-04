@@ -69,7 +69,7 @@ function proposalHTML(card, p, R) {
   } else if (p.kind === "patch") body = patchPreview(text, p.patches);
   else if (p.kind === "field") body = `<div class="fx-line"><span class="fx-t">${h(t("fxField")[p.field])}</span>«${h(p.value)}»${p.field === "title" ? ` <span class="hint">· ${p.value.length} ${h(t("chars"))}</span>` : ""}</div>`;
   const fixed = p.check.fixed.map((id) => `<span class="fx-ok">✓ ${h(rowLabel(R, id))}</span>`).join("");
-  const partial = p.of && !p.check.fixed.some((id) => card.ids.includes(id)) ? `<div class="hint">${h(p.scoped ? t("wkPartial")(p.patches.length, p.of - p.patches.length) : t("fxPartial")(p.patches.length, p.of))}</div>` : "";
+  const partial = p.of && p.patches.length < p.of && !p.check.fixed.some((id) => card.ids.includes(id)) ? `<div class="hint">${h(p.scoped ? t("wkPartial")(p.patches.length, p.of - p.patches.length) : t("fxPartial")(p.patches.length, p.of))}</div>` : "";
   const broke = p.check.broke.length ? `<div class="status err">${h(t("fxBreaks")(p.check.broke.map((id) => rowLabel(p.check.R2 || R, id)).join(", ")))}</div>` : "";
   return `<div class="fx-prop">${body}${p.note ? `<p class="hint">${h(p.note)}</p>` : ""}<div class="fx-res">${fixed}</div>${partial}${broke}</div>`;
 }

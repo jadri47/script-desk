@@ -87,8 +87,29 @@ async def main():
         # rewrite of a card works on one of the sentences the card shows, never on one inside a fixed section
         ok("B-064 (setup): «Regular» has a card whose AI fragment lies in a fixed section", bool(cards["rawAiInLocked"]), cards["rawAiInLocked"])
         ok("B-064: the AI fragment of every card is one of its shown sentences, none inside a fixed section", not cards["aiInLocked"] and not cards["aiOffEv"], (cards["aiInLocked"], cards["aiOffEv"]))
+        # «Partir en el conector» (2026-11-04, open since B-064): a split proposal whose patches fall partly inside a fixed section keeps
+        # the splits outside it (it used to vanish whole); every kept split lies outside, none is lost, and the proposal breaks nothing
+        sp = await pg.evaluate("""(() => { const keep = [state.text, state.result, JSON.stringify(G.secLocks)]; let found = null;
+          const subsets = [["hook", "promise", "intro"], ["hook", "promise", "intro", "close"], ["intro"], ["close"], ["intro", "close"], ["body"]];
+          for (const lang of Object.keys(EXAMPLES)) for (const lvl of Object.keys(EXAMPLES[lang])) for (const sub of subsets) {
+            if (found) break;
+            const tx = EXAMPLES[lang][lvl].text; state.text = tx; state.result = analyze(tx, state.opts); G.secLocks = Object.fromEntries(sub.map((k) => [k, true]));
+            const R = state.result, failed = Object.values(R.sections).flat().filter((r) => !r.passed || r.warn), L = secLockedRanges();
+            const isL = (x) => L.some((r) => x.start < r.end && x.end > r.start);
+            const raw = _buildFixCardsSx(tx, R, state.opts, failed, 99, Infinity).find((x) => x.id === 'long');
+            const rp = raw && (raw.proposals || []).find((p) => p.kind === 'patch' && p.patches.length > 1);
+            if (!rp || !rp.patches.some(isL) || rp.patches.every(isL)) continue;
+            const c = buildFixCards(tx, R, state.opts, failed, 99, Infinity).find((x) => x.id === 'long');
+            const p = c && (c.proposals || []).find((q) => q.kind === 'patch' && q.label === rp.label);
+            const outside = rp.patches.filter((x) => !isL(x)).map((x) => x.start), longOut = (R.longSents || []).filter((x) => !isL(x)).length;
+            found = { where: lang + '.' + lvl + ' ' + sub.join('+'), raw: rp.patches.length, outside: outside.length, kept: p ? p.patches.map((x) => x.start) : null,
+              same: !!p && JSON.stringify(p.patches.map((x) => x.start)) === JSON.stringify(outside), broke: p ? p.check.broke : null, of: p ? p.of : null, longOut };
+          }
+          state.text = keep[0]; state.result = keep[1]; G.secLocks = JSON.parse(keep[2]); return found; })()""")
+        ok("«Partir» (setup): an example has a split proposal with splits both inside and outside a fixed section", bool(sp), sp)
+        ok("«Partir»: the proposal stays with exactly the splits outside the fixed sections, breaking nothing; «de m» counts the long sentences outside", bool(sp) and sp["same"] and sp["broke"] == [] and sp["of"] == sp["longOut"], sp)
         await pg.evaluate("window.scrollTo(0, 0); document.getElementById('ed').scrollTop = 0"); await pg.wait_for_timeout(400)
-        locks = await pg.evaluate("[...document.querySelectorAll('.sx-lock')].map(x => x.innerText.replace(/\s+/g, ' ').trim())")
+        locks =await pg.evaluate("[...document.querySelectorAll('.sx-lock')].map(x => x.innerText.replace(/\s+/g, ' ').trim())")
         ok("step 5: fixed sections show closed with a lock and «Volver a abrir»", len(locks) >= 1 and all("Volver a abrir" in x for x in locks), locks)
         lk = await pg.evaluate("""(() => { const ed = document.getElementById('ed'), er = ed.getBoundingClientRect(), textLeft = er.left + parseFloat(getComputedStyle(ed).paddingLeft);
           const boxes = [...document.querySelectorAll('.sx-lock')], ls = [...document.querySelectorAll('.sx-lock-l')].map(l => l.getBoundingClientRect());

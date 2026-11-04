@@ -265,7 +265,7 @@ function buildFixCards(text, R, opts, failed, max = 3, cap = 4) {
       card.evidence = us.slice(0, cap).map((u) => ev(u, hits.filter((x) => x.start >= u.start && x.end <= u.end).map((x) => [x.start, x.end])));
       card.more = Math.max(0, us.length - cap);
       const ps = hits.map((x) => weakPatch(text, x)).filter(Boolean);
-      if (ps.length) card.proposals.push({ kind: "patch", label: L("Cambiar por palabras precisas", "Swap in precise words"), patches: ps, of: hits.length });
+      if (ps.length) card.proposals.push({ kind: "patch", label: L("Cambiar por palabras precisas", "Swap in precise words"), patches: ps, of: hits.length, spans: hits.map((x) => [x.start, x.end]) });
       card.ai = us[0] ? { start: us[0].start, end: us[0].end } : null;
     } else if (row.id === "regional") {
       const hits = (R.regHits || []).slice().sort((a, b) => a.start - b.start);
@@ -273,14 +273,14 @@ function buildFixCards(text, R, opts, failed, max = 3, cap = 4) {
       card.evidence = us.slice(0, cap).map((u) => ev(u, hits.filter((x) => x.start >= u.start && x.end <= u.end).map((x) => [x.start, x.end])));
       card.more = Math.max(0, us.length - cap);
       const ps = hits.map((x) => regionalPatch(text, x)).filter(Boolean);
-      if (ps.length) card.proposals.push({ kind: "patch", label: L("Pasar a español neutro", "Switch to neutral Spanish"), patches: ps, of: hits.length });
+      if (ps.length) card.proposals.push({ kind: "patch", label: L("Pasar a español neutro", "Switch to neutral Spanish"), patches: ps, of: hits.length, spans: hits.map((x) => [x.start, x.end]) });
       card.ai = us[0] ? { start: us[0].start, end: us[0].end } : null;
     } else if (row.id === "long") {
       const ls = R.longSents || [];
       card.evidence = ls.slice(0, cap3).map((s) => ({ start: s.start, end: s.end, t: R.timeAt(s.start), marks: [] }));
       card.more = Math.max(0, ls.length - cap3);
       const ps = ls.map((s) => splitPatch(text, s, R.quotes || [])).filter(Boolean);
-      if (ps.length) card.proposals.push({ kind: "patch", label: L("Partir en el conector más natural", "Split at the most natural connector"), patches: ps, of: ls.length });
+      if (ps.length) card.proposals.push({ kind: "patch", label: L("Partir en el conector más natural", "Split at the most natural connector"), patches: ps, of: ls.length, spans: ls.map((s) => [s.start, s.end]) });
       card.ai = ls[0] ? { start: ls[0].start, end: ls[0].end } : null;
     } else if (row.id === "aitell") {
       const hits = (R.aiHits || []).slice().sort((a, b) => a.start - b.start);
@@ -366,7 +366,7 @@ function buildFixCards(text, R, opts, failed, max = 3, cap = 4) {
       card.more = Math.max(0, us.length - cap);
       const term = hits[0] ? hits[0].text : "";
       const ps = row.id === "pulpit" ? hits.map((x) => pulpitPatch(text, x, U)).filter(Boolean) : hits.map((x) => jargonPatch(text, x, en)).filter(Boolean);
-      if (ps.length) card.proposals.push({ kind: "patch", label: row.id === "pulpit" ? L("Decirlo a quien te ve", "Say it to the person watching") : L("Explicar el término con palabras de todos los días", "Explain the term in everyday words"), patches: ps, of: hits.length });
+      if (ps.length) card.proposals.push({ kind: "patch", label: row.id === "pulpit" ? L("Decirlo a quien te ve", "Say it to the person watching") : L("Explicar el término con palabras de todos los días", "Explain the term in everyday words"), patches: ps, of: hits.length, spans: hits.map((x) => [x.start, x.end]) });
       card.ai = us[0] ? { start: us[0].start, end: us[0].end, note: row.id === "pulpit"
         ? L("Convierte esta frase de culto en vivo en una frase para alguien que mira el video solo en su teléfono. Conserva exactamente el mismo contenido.", "Turn this live-service sentence into one for someone watching alone on their phone. Keep exactly the same content.")
         : L(`Conserva el término «${term}» y añade justo después una explicación breve con palabras de todos los días. No cambies la doctrina.`, `Keep the term “${term}” and add right after it a short everyday-words explanation. Don't change the doctrine.`) } : null;

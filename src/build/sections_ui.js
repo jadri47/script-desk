@@ -316,7 +316,18 @@ buildFixCards = function () {
     if (SEC_CARD_IDS.has(c.id)) continue;
     const ev = Array.isArray(c.evidence) ? c.evidence.filter((e) => !secHitsLocked(e.start, e.end, L)) : c.evidence;
     if (Array.isArray(c.evidence) && c.evidence.length && !ev.length) continue;
-    const props = Array.isArray(c.proposals) ? c.proposals.filter((p) => !(p.patches || []).some((x) => secHitsLocked(x.start, x.end, L))) : c.proposals;
+    // a proposal made of independent patches (one per sentence, «Partir en el conector») keeps the ones outside the fixed sections
+    // and is checked again on what is left (2026-11-04: it used to vanish whole when one patch touched a fixed section)
+    const props = Array.isArray(c.proposals) ? c.proposals.map((p) => {
+      const ps = p.patches || [], inL = ps.filter((x) => secHitsLocked(x.start, x.end, L)).length;
+      if (!inL) return p;
+      if (!p.of || inL === ps.length) return null; // one change made of several pieces: all or nothing
+      // «Arregla n de m» counts the instances left outside the fixed sections (`spans`, one per instance, patched or not)
+      const of = Array.isArray(p.spans) ? p.spans.filter(([a, b]) => !secHitsLocked(a, b, L)).length : p.of - inL;
+      const q = { ...p, patches: ps.filter((x) => !secHitsLocked(x.start, x.end, L)), of };
+      q.check = verifyProposal(arguments[0], arguments[2], arguments[1], q);
+      return q.check.broke.length ? null : q;
+    }).filter(Boolean) : c.proposals;
     // B-064 (jadri47, 2026-11-03: "the suggestion is a different text"): the AI rewrites c.ai, set to the first hit before the
     // fixed sections were dropped; move it to the first sentence still shown, or none when nothing is left to point at
     const a = c.ai && c.ai.start != null && secHitsLocked(c.ai.start, c.ai.end, L) ? (ev && ev[0] ? { ...c.ai, start: ev[0].start, end: ev[0].end } : null) : c.ai;
