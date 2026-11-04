@@ -55,8 +55,13 @@ function videoSpans() {
   G.secs.forEach((s) => spans.push({ k: s.k, label: secLabel(s), type: s.type, a: finalT(s.t0) * sc, b: finalT(s.t1) * sc }));
   return spans;
 }
+const chAnchor = (s) => (G.U[s.first] ? G.U[s.first].text.slice(0, 80) : "");
+function chTitleOf(s) { const a = chAnchor(s), x = a && (G.chTitles || []).find((c) => c.a === a); return x ? x.t : ""; }
 function chapterLabel(s) {
   if (s.title) return s.title;
+  // an AI chapter title chosen with «Usar esta» (Adrian, 2026-11-04: A), kept by how the chapter's first sentence starts
+  const ct = chTitleOf(s);
+  if (ct) return ct;
   if (s.type === "close") return t("st").close;
   const u = G.U[s.first];
   let x = (u ? u.text : "").replace(ORD_RE, "").replace(/^[\s,.:;—-]+/, "").replace(/[.!?¿¡«»"“”]/g, "").trim();

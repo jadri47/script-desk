@@ -1,5 +1,23 @@
 # Decisions (newest first)
 
+## 2026-11-04: AI chapter titles in «Proponer 3 con IA»; «Partir» keeps splits outside fixed sections; voice rule checked (Adrian: A)
+- Seen on Goliat: chapter titles were each section's first words, cut («13:43 Es que nombrar al gigante con honestidad…»,
+  «20:30 El primero es el detalle de las…»). Options: A the descriptions call also titles each chapter (3–6 words), applied with
+  «Usar esta», about +$0.005; B a separate button (≈ $0.01–0.02 per press); C a better rule, no AI; D Juan types each title.
+  Picked A.
+- How: one title per chapter after 0:00 without a heading of the author's, each vetted (`vetChapterTitles`: ≤ 50 characters, no
+  time, no Bible reference, no quotation marks, no ad-risk word, no repeat); a refused one keeps the app's label. The titles show
+  under the options; «Usar esta» stores them as optional `chTitles` [{a: first 80 chars of the chapter's first sentence, t}] and
+  rewrites the description's chapter block with them (what was typed after the block stays). One list stays one list: the editor's
+  sheet, the marks and «Añadir a la descripción» read the same `chaptersText()`. A heading written by the author still wins.
+  Editing a chapter's first sentence drops its title. New `pwpersist` fixture from 5e7b37e (the first with main-section fields).
+- «Partir en el conector» (open since B-064): a proposal of independent patches keeps the ones outside the fixed sections, is
+  verified again, and «Arregla n de m» counts the instances outside.
+- Paid check of the voice rule (Goliat, Sonnet 5.5, $0.053, not saved): voice 4 again, 4 proposals; none touches the
+  «desde un punto de vista humano» passage. Two slips: one alternative drops «solo» («no se quede en una narración
+  inspiradora»), and «Aprende a ignorar esa oposición» became «David no se dejó detener», a change of meaning. The rule helps but
+  doesn't guarantee; the card is optional anyway («Tu guion ya suena hablado»).
+
 ## 2026-11-03: «Voz hablada» optional when the voice is already good; AI waits say two minutes (Adrian: A, wording A)
 - Adrian: "where it says that the AI can take up to a minute, you better say two minutes, because sometimes it goes over a full
   minute". The thinking line, the bubble's wait line and the translation line now say «hasta dos minutos» (es + en).

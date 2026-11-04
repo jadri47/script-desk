@@ -12,11 +12,38 @@ Object.assign(T.en, {
   dsUsed: "Description set, with the chapters below. You can edit it.", dsNone: "No suggestion passed the checks (keyword first, the script's references, risk terms). Try again.",
   dsSome: (n) => `Only ${n} of 3 passed the checks.`, dsAiLbl: "Descriptions", dsStale: "The script changed after these suggestions: ask for new ones.",
 });
-const DS = { list: [], sel: 0, key: "", busy: false, msg: "", err: false };
+const DS = { list: [], sel: 0, key: "", busy: false, msg: "", err: false, ch: [] };
+Object.assign(T.es, { dsChLbl: "Títulos de capítulo (van con la descripción que elijas)" });
+Object.assign(T.en, { dsChLbl: "Chapter titles (they go in with the description you pick)" });
+
+// AI chapter titles (Adrian, 2026-11-04: A): asked in the same call as the descriptions, one per chapter after 0:00 that has no heading
+// written by the author; DS.ch = [{a, t0, label, title|null}] for the chapters as they were when asked. «Usar esta» stores the passed
+// titles as G.chTitles (saved with the episode), so the description, the editor's sheet and the marks keep using one list.
+G.chTitles = [];
+function dsChapters() {
+  if (!G.secs || !G.U) return [];
+  const byStart = new Map(G.secs.filter((s) => G.U[s.first]).map((s) => [G.U[s.first].start, s]));
+  return chaptersText().filter((c) => c.t > 0 && byStart.has(c.at)).map((c) => ({ c, s: byStart.get(c.at) })).filter((x) => !x.s.title)
+    .map((x) => ({ a: chAnchor(x.s), t0: x.c.t, label: x.c.label, at: x.c.at }));
+}
+function dsChExcerpt(text, R, at) {
+  const sp = verseSpans(text, R), end = Math.min(text.length, at + 220);
+  let mk = maskVerses(text, sp, at, end);
+  if (mk.error && mk.span) mk = maskVerses(text, sp, at, Math.max(at, mk.span.start)); // a verse crossing the cut: stop before it
+  const s = (mk.masked || "").replace(/\s+/g, " ").trim();
+  return s.length > 200 ? s.slice(0, 200) + "…" : s;
+}
+const _prodBodyDs = prodBody;
+prodBody = function (now) { const b = _prodBodyDs(now); if (G.chTitles.length) b.chTitles = G.chTitles.map((x) => ({ ...x })); return b; };
+const _applyProdDs = applyProd;
+applyProd = function (id, d) { _applyProdDs(id, d); G.chTitles = chTitlesClean(d && d.chTitles); DS.list = []; DS.ch = []; DS.msg = ""; };
+const _startNewProdDs = startNewProd;
+startNewProd = function () { _startNewProdDs(); G.chTitles = []; DS.list = []; DS.ch = []; DS.msg = ""; };
 
 function dsHTML() {
   const stale = DS.list.length && DS.key !== state.text;
   const opts = DS.list.length && !stale ? `<fieldset class="ds-list"><legend class="vh">${h(t("dsLbl"))}</legend>${DS.list.map((d, k) => `<label class="ds-opt${k === DS.sel ? " on" : ""}"><input type="radio" name="dsPick" value="${k}"${k === DS.sel ? " checked" : ""}><span class="ds-n">${h(t("dsOpt")(k + 1))}</span><span class="ds-t">${h(d)}</span></label>`).join("")}</fieldset>
+    ${DS.ch.some((c) => c.title) ? `<div class="ds-ch"><p class="ds-ch-h">${h(t("dsChLbl"))}</p><ul>${DS.ch.map((c) => `<li><span class="ds-ch-t">${h(fmtTime(c.t0))}</span> ${h(c.title || c.label)}</li>`).join("")}</ul></div>` : ""}
     <div class="actions"><button type="button" class="small primary" data-ds="use">${h(t("dsUse"))}</button></div>` : "";
   const msg = stale ? t("dsStale") : DS.msg;
   return `<div class="actions"><button type="button" class="small" data-ds="ai"${DS.busy ? " disabled" : ""}>${h(DS.list.length ? t("dsAgain") : t("dsAi"))}</button></div>
@@ -32,10 +59,13 @@ async function dsAsk() {
   const text = state.text || $("script").value, R = state.result && state.text === text ? state.result : analyze(text, readOpts());
   const kw = $("keyword").value.trim() || (typeof R.keyword === "string" ? R.keyword : "");
   DS.busy = true; DS.msg = t("thinking"); DS.err = false; renderDs();
+  const chs = state.result && state.text === text ? dsChapters() : [];
   try {
-    const res = await sample.json(descPrompt(text, R, { keyword: kw, title: $("title").value.trim(), nextEp: (G.nextEp || "").trim() }), { modelTier: "default", aiLabel: t("dsAiLbl"), aiRetry: dsAsk });
+    const res = await sample.json(descPrompt(text, R, { keyword: kw, title: $("title").value.trim(), nextEp: (G.nextEp || "").trim(), chapters: chs.map((c) => dsChExcerpt(text, R, c.at)) }), { modelTier: "default", aiLabel: t("dsAiLbl"), aiRetry: dsAsk });
     if (!res || !Array.isArray(res.descs)) throw { code: "invalid_json" };
     const v = vetDescs(res.descs, text, kw, descRisk);
+    const ct = vetChapterTitles(res.chapters, chs.length, descRisk);
+    DS.ch = chs.map((c, i) => ({ ...c, title: ct[i] }));
     DS.list = v.list; DS.sel = 0; DS.key = text;
     DS.msg = !v.list.length ? t("dsNone") : v.list.length < DESC_N ? t("dsSome")(v.list.length) : ""; DS.err = !v.list.length;
   } catch (e) { DS.msg = errText(e); DS.err = true; }
@@ -44,8 +74,10 @@ async function dsAsk() {
 function dsUse() {
   const d = DS.list[DS.sel];
   if (!d || DS.key !== state.text) { renderDs(); return; }
-  const ch = chaptersText().map((c) => `${fmtTime(c.t)} ${c.label}`).join("\n");
-  $("description").value = descWithChapters($("description").value, d, chaptersText().length >= 3 ? ch : "");
+  const got = DS.ch.filter((c) => c.title && c.a).map((c) => ({ a: c.a, t: c.title }));
+  if (got.length) G.chTitles = chTitlesClean(got); // the new set replaces the old one: titles for chapters that no longer exist go
+  const list = chaptersText(), ch = list.map((c) => `${fmtTime(c.t)} ${c.label}`).join("\n");
+  $("description").value = descWithChapters($("description").value, d, list.length >= 3 ? ch : "", got.length > 0);
   const pd = $("pkDescIn"); if (pd) pd.value = $("description").value;
   DS.msg = t("dsUsed"); DS.err = false;
   markDirty(); gCompute(); renderPackChecks();

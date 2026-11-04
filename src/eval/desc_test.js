@@ -29,5 +29,19 @@ const block = "0:00 Inicio\n1:30 Goliat\n4:00 Cinco pasos";
 ok("chosen text above an existing chapter block; the block and what follows stay", L.descWithChapters("Viejo texto.\n\n" + block + "\n\n#fe", "Nuevo.", "9:99 x") === "Nuevo.\n\n" + block + "\n\n#fe");
 ok("no block yet: the chapters are appended", L.descWithChapters("", "Nuevo.", block) === "Nuevo.\n\n" + block && L.descWithChapters("", "Nuevo.", "") === "Nuevo.");
 
+// chapter titles (Adrian, 2026-11-04: A): asked in the same call, vetted one by one, stored as {a, t}
+const PC = L.descPrompt(S, R, { keyword: "cuarenta días", chapters: ["Durante cuarenta días Goliat desafió a Israel.", "Hoy vas a ver cinco pasos para enfrentar tus gigantes con fe."] });
+ok("prompt with chapters: asks a title for each, lists how each starts, shape has two slots; the script still goes last", /título corto para cada capítulo/.test(PC) && /\n1\. Durante cuarenta días/.test(PC) && /\n2\. Hoy vas a ver/.test(PC) && /"chapters": \["\.\.\.", "\.\.\."\]/.test(PC) && PC.trimEnd().endsWith("con fe."));
+ok("prompt without chapters: no chapter request", !/título corto/.test(P) && !/"chapters"/.test(P));
+const CT = (list, n) => L.vetChapterTitles(list, n, L.descRisk);
+ok("titles: good ones pass, first letter capital, trailing period dropped", JSON.stringify(CT(["las cinco piedras.", "Nombra a tu gigante"], 2)) === '["Las cinco piedras","Nombra a tu gigante"]');
+ok("titles: each bad one is null (long, reference, quote marks, time, verse token, risk word, repeat, not text, missing)",
+  JSON.stringify(CT(["x".repeat(51), "David en 1 Samuel 17", "«Ve en paz»", "4:03 Entra David", "⟦V1⟧ y más", "La pornografía y la fe", "Las piedras", "las piedras", 7], 10)) === "[null,null,null,null,null,null,\"Las piedras\",null,null,null]",
+  JSON.stringify(CT(["x".repeat(51), "David en 1 Samuel 17", "«Ve en paz»", "4:03 Entra David", "⟦V1⟧ y más", "La pornografía y la fe", "Las piedras", "las piedras", 7], 10)));
+ok("titles: no list at all = all null", JSON.stringify(CT(undefined, 2)) === "[null,null]");
+ok("stored titles: kept as {a, t}; malformed entries dropped, never coerced", JSON.stringify(L.chTitlesClean([{ a: "Entonces aparece David.", t: "Entra David" }, { a: "", t: "x" }, { a: "y", t: "" }, { a: 5, t: "x" }, { a: "z".repeat(81), t: "x" }, { a: "w", t: "x".repeat(51) }, null, { a: "Entonces aparece David.", t: "Otra" }])) === '[{"a":"Entonces aparece David.","t":"Entra David"}]');
+ok("stored titles: not an array = none", JSON.stringify(L.chTitlesClean({ a: "x", t: "y" })) === "[]" && JSON.stringify(L.chTitlesClean(undefined)) === "[]");
+ok("new chapter titles rewrite the block, keeping what follows it", L.descWithChapters("Viejo.\n\n" + block + "\n\n#fe", "Nuevo.", "0:00 Introducción\n1:30 Entra Goliat\n4:00 Cinco pasos", true) === "Nuevo.\n\n0:00 Introducción\n1:30 Entra Goliat\n4:00 Cinco pasos\n\n#fe");
+
 console.log(fails ? `\n${fails} FAILED` : "\nall ok");
 process.exit(fails ? 1 : 0);

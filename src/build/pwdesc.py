@@ -77,6 +77,36 @@ async def main():
         ok("picking a clip replaces it", await pg.locator("#gCold .co-auto").count() == 0 and await pg.evaluate("coldClips().length") == 1)
         await pg.click("#gCold [data-rm]"); await pg.wait_for_timeout(400)
         ok("removing that clip brings it back", await pg.locator("#gCold .co-auto").count() == 1)
+
+        # ---- chapter titles in the same call (Adrian, 2026-11-04: A); the second one cites a reference, so it is refused
+        await pg.evaluate("""() => { window.__calls = []; window.__prompts = []; const a = window.__a, b = window.__b;
+          caps.sample = Promise.resolve({ serverRules: true, json: async (p, o) => { window.__calls.push(o && o.modelTier); window.__prompts.push(p);
+            const m = p.split('CAPÍTULOS (cómo empieza cada uno):\\n')[1] || '', n = m.split('\\nResponde')[0].split('\\n').filter(l => /^\\d+\\. /.test(l)).length;
+            const ch = Array.from({ length: n }, (_, i) => i === 1 ? 'Juan 3:16 y la paz' : 'Título IA ' + (i + 1) + '.');
+            window.__nch = n; return { descs: [a, b], chapters: ch }; } }); }""")
+        await pg.evaluate("PB.i = 2; renderGuide()"); await pg.wait_for_timeout(400)
+        await pg.evaluate("$('description').value = 'Viejo.\\n\\n0:00 Inicio\\n2:00 Texto\\n5:00 Cierre\\n\\n#fe'; $('pkDescIn').value = $('description').value")
+        before = await pg.evaluate("chaptersText().map(c => c.label)")
+        await pg.click("#dsBox [data-ds=ai]"); await pg.wait_for_timeout(900)
+        info = await pg.evaluate("""(() => { const p = window.__prompts[0] || '', chs = dsChapters();
+          return { one: window.__calls.length === 1, n: window.__nch, nch: chs.length, asks: p.includes('título corto para cada capítulo'),
+            starts: chs.every((c, i) => p.includes((i + 1) + '. ' + state.text.slice(c.at, c.at + 20).replace(/\\s+/g, ' ').trim().slice(0, 12))),
+            shown: [...document.querySelectorAll('#dsBox .ds-ch li')].map(l => l.textContent) }; })()""")
+        ok("titles (setup): the sample has at least 2 chapters after 0:00 to title", info["nch"] >= 2, info)
+        ok("titles: still one call; it asks a title for each chapter after 0:00, listing how each starts", info["one"] and info["asks"] and info["n"] == info["nch"] and info["starts"], info)
+        ok("titles: shown under the options before «Usar esta»; the refused one shows the app's own label", len(info["shown"]) == info["nch"] and "Título IA 1" in info["shown"][0] and "Juan 3:16" not in "".join(info["shown"]) and before[2] in info["shown"][1], (info["shown"], before))
+        ok("titles: nothing changes until «Usar esta»", await pg.evaluate("chaptersText().map(c => c.label)") == before and await pg.evaluate("G.chTitles.length") == 0)
+        await pg.click("#dsBox [data-ds=use]"); await pg.wait_for_timeout(400)
+        after = await pg.evaluate("chaptersText().map(c => c.label)")
+        desc = await pg.evaluate("$('description').value")
+        ok("«Usar esta»: the chapter list (description, editor sheet, marks) takes the passed titles; the refused one keeps its label", len(after) == len(before) and after[0] == before[0] and after[1] == "Título IA 1" and after[2] == before[2] and all(after[i] == f"Título IA {i}" for i in range(3, len(after))), after)
+        ok("«Usar esta»: the description's chapter block is rewritten with them, what followed it stays", "\n0:00 " in desc and "Título IA 1" in desc and "2:00 Texto" not in desc and desc.endswith("#fe") and desc.startswith(await pg.evaluate("window.__a")), desc[-200:])
+        body = await pg.evaluate("prodBody(Date.now()).chTitles")
+        ok("saved with the episode as chTitles [{a, t}], one per passed title", isinstance(body, list) and len(body) == info["nch"] - 1 and all(set(x) == {"a", "t"} for x in body), body)
+        await pg.evaluate("(b) => { const keep = G.chTitles; G.chTitles = []; G.chTitles = chTitlesClean(b); }", body)
+        ok("loaded back (chTitlesClean): the same list", await pg.evaluate("chaptersText().map(c => c.label)") == after)
+        await pg.evaluate("G.chTitles = [{ a: 'Una frase que ya no está en el guion', t: 'Huérfano' }]")
+        ok("a title whose first sentence is gone is not used: the app's own label comes back", await pg.evaluate("chaptersText().map(c => c.label)") == before)
         ok("no page error", not errs, errs)
         await b.close()
     print("FAILS:", fails or "none")
