@@ -1,6 +1,8 @@
 # Stored data (plan step 5): a record saved by each earlier build loads on this one with nothing dropped, saves back with every old value
 # intact, and saving again changes nothing. The fixtures in fixtures/ were written by the earlier builds' own prodBody (git worktrees of
-# f1df132 first report, 21db4e7 alternatives, eeccdb4 baseline, 00ed68a fixes in the report, 51124c3 before/costUsd/partial) — not built here.
+# f1df132 first report, 21db4e7 alternatives, eeccdb4 baseline, 00ed68a fixes in the report, 51124c3 before/costUsd/partial) — not built here;
+# 5e7b37e (2026-11-04): the 51124c3 episode opened on that build, main sections reviewed (mocked AI) and fixed, one boundary moved,
+# the detailed report landed, saved by its own prodBody (secReport, secLocks, secBounds, report.detail).
 # Also: the unsent draft in localStorage (an old one without formatting marks), and a save that is refused is said, never silent.
 # Needs mock_sb.js; no AI call is made.
 SDU = __import__("pathlib").Path(__file__).resolve().parents[1].as_uri() + "/"  # the src folder, wherever the repo lives
@@ -26,7 +28,7 @@ SUBSET = r"""([a, b]) => {
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        ok("fixtures from five builds are present", len(FIX) == 5, FIX)
+        ok("fixtures from six builds are present", len(FIX) == 6, FIX)
         for fx in FIX:
             name = pathlib.Path(fx).stem.replace("persist-", "")
             data = json.load(open(fx, encoding="utf-8"))
