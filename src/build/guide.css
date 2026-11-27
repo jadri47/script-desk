@@ -229,6 +229,10 @@ html .tr-toggle::after{content:"";width:6px;height:6px;border-right:2px solid cu
 html .tr-toggle.on::after{transform:rotate(-135deg) translateY(-1px)}
 html .tr-toggle.has-res::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--gold,#B8860B)}
 html .clear-link{margin-left:0}
+/* Solo prompter (quickpp_ui.js): a link beside «Borrar guion»; its sheet holds its own paste box */
+html .qp-link{font-size:14px;padding:4px 0;min-height:32px;background:none;border:0;color:var(--link,#255F7E);cursor:pointer}
+.qp-text{width:100%;min-height:220px;max-height:50dvh;resize:vertical;box-sizing:border-box;font:inherit;font-size:16px;line-height:1.5;padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--paper);color:var(--ink)}
+.qp-dlg h2{margin:0 0 8px;font-size:20px}
 html .meta-line .tr-box{flex:0 0 100%;order:9;margin:6px 0 0}
 html .meta-line .tr-box[hidden]{display:none}
 /* Score bubble */

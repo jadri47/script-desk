@@ -1,5 +1,16 @@
 # Decisions (newest first)
 
+## 2026-11-27: «Solo prompter», paste a text and read it (Adrian: A)
+- Adrian: "adding an option at the start to just paste a text and run the teleprompter". Options: A a separate paste box, text
+  never saved, the open episode untouched; B a button running the prompter on the script box (the pasted text becomes the episode);
+  C both. Picked A.
+- How: «Solo prompter» beside «Borrar guion» (always on Escribir) and in the first-visit welcome card (the card stays). The sheet:
+  «Pega el texto que vas a leer. No se guarda ni cambia tu episodio.», count line «n palabras · ≈ m:ss» (the runtime the prompter
+  paces by), «Cancelar» / «Abrir prompter». The text is analysed alone (no title, keyword or cold open) and kept in memory for the
+  session. Prompter mode only: rehearsal laps are stored with the episode, so they stay out.
+- Pinned by `pwqp` (both guards seen red: without the `gCompute` stop the episode showed in the prompter; without `qpRestore`
+  the episode's figures stayed replaced after closing).
+
 ## 2026-11-04: AI chapter titles in «Proponer 3 con IA»; «Partir» keeps splits outside fixed sections; voice rule checked (Adrian: A)
 - Seen on Goliat: chapter titles were each section's first words, cut («13:43 Es que nombrar al gigante con honestidad…»,
   «20:30 El primero es el detalle de las…»). Options: A the descriptions call also titles each chapter (3–6 words), applied with

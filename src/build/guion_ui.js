@@ -121,6 +121,8 @@ function remapCold(U) {
   }
 }
 function gCompute() {
+  // «Solo prompter» (quickpp_ui.js) runs on a pasted text held in G while it is open: the episode's script must not replace it
+  if (G.quickPP) return;
   const text = $("script").value;
   G.text = text;
   if (!text.trim()) { G.R = null; G.U = []; G.secs = []; return; }
@@ -937,6 +939,7 @@ function ppClose() {
   if (PP.el) PP.el.remove();
   document.documentElement.classList.remove("pp-open");
   document.querySelector("main").inert = false;
+  if (G.quickPP && typeof qpRestore === "function") qpRestore(); // the episode's own figures come back before anything re-renders
   if (G.mode === "guion") renderGuion();
 }
 function ppFinishRehearsal() {
