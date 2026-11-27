@@ -30,6 +30,29 @@ async def main():
             await pg.keyboard.press("Space"); await pg.wait_for_timeout(3600)
             ok(f"{n}: (b) after reopening, Space starts and plays", await pg.evaluate("PP.started === true && PP.playing === true"), await pg.evaluate("({s:PP.started,p:PP.playing,c:PP.counting})"))
             await pg.evaluate("ppClose()"); await pg.wait_for_timeout(200)
+            # Smooth scroll (Adrian, 2026-11-27: "no jumps, no text rearrangement"): over 6 s through paragraph breaks, every 250 ms
+            # window moves the same distance (± 8 %), never stands still, and no word moves inside the column.
+            await pg.evaluate("openPrompter('prompter')"); await pg.wait_for_timeout(400)
+            sm = await pg.evaluate("""() => new Promise((res) => {
+              const col = $('ppCol'), top = () => col.getBoundingClientRect().top;
+              const lay = () => [...col.querySelectorAll('.pp-u')].slice(0, 80).map((e) => [e.getClientRects()[0].top - top(), e.getClientRects()[0].left]); // sub-pixel scroll steps: compare within 1 px
+              const before = lay();
+              PP.wpm = 200; PP.tau = 2; PP.started = true; PP.playing = true; PP.last = performance.now();
+              const S = []; const t0 = performance.now();
+              const step = (now) => { const m = /translate3d\\(0px?, (-?[\\d.]+)px/.exec(col.style.transform); S.push([now, m ? +m[1] : NaN]);
+                if (now - t0 < 6000) requestAnimationFrame(step); else { PP.playing = false; res({ S, same: (() => { const a = lay(); const d = before.map((x, i) => [x, a[i]]).filter(([x, y]) => Math.abs(x[0] - y[0]) >= 1 || Math.abs(x[1] - y[1]) >= 1); return d.length ? d.slice(0, 5) : true; })(), paras: new Set([...col.querySelectorAll('.pp-u')].map((e) => e.parentElement.closest('.pp-sec').dataset.k)).size }); } };
+              requestAnimationFrame(step); })""")
+            S = [s for s in sm["S"] if s[1] == s[1]]
+            W = []; i = 0
+            while i < len(S):
+                j = i
+                while j < len(S) and S[j][0] - S[i][0] < 250: j += 1
+                if j >= len(S): break
+                W.append((S[i][1] - S[j][1]) / (S[j][0] - S[i][0]) * 1000); i = j
+            mid = sorted(W)[len(W) // 2] if W else 0
+            ok(f"{n}: smooth: every 250 ms the text moves the same distance (no stop, no jump)", len(W) >= 15 and mid > 5 and all(abs(w - mid) <= 0.08 * mid for w in W), [round(w) for w in W])
+            ok(f"{n}: smooth: no word moves inside the column while it scrolls", sm["same"] is True, sm["same"])
+            await pg.evaluate("ppClose()"); await pg.wait_for_timeout(200)
             # (c) Enter on the focused «Salir» button exits instead of advancing
             await pg.evaluate("openPrompter('prompter')"); await pg.wait_for_timeout(300)
             await pg.evaluate("document.querySelector('[data-pp=exit]').focus()")

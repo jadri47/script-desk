@@ -1,5 +1,16 @@
 # Decisions (newest first)
 
+## 2026-11-27: the prompter slides at one steady speed (Adrian)
+- Adrian's screen recording: the text stood still, then jumped, mostly at a new paragraph ("make sure the text never moves once
+  generated, and the prompter just slides down smoothly at the set speed"; "I would rather have the flow set at the average speed").
+- Cause: the scroll followed each sentence's estimated time (`ppYAt` piecewise over sentences): a one-line sentence held the text
+  still for its whole duration, and a paragraph gap was crossed in a blink. Measured in the recording: 0 px for 0.8 s, then 32 px in
+  one frame; in the test, 0 for 1.25 s then about 600 px.
+- Now: `ppYAt` is linear from the first line to past the last over the whole runtime, so the speed is the average and the speed
+  control scales it. Which section is on the reading line, the section jumps and the rehearsal laps go through the sentence map
+  (`ppTextAtY`, `ppTauOfText`). The HUD is rewritten only when a figure changes. The text is laid out once; nothing re-flows.
+- Pinned by `pwpp` «smooth» (red on the old code; the layout check red when the column width was changed mid-scroll on purpose).
+
 ## 2026-11-27: «Solo prompter», paste a text and read it (Adrian: A)
 - Adrian: "adding an option at the start to just paste a text and run the teleprompter". Options: A a separate paste box, text
   never saved, the open episode untouched; B a button running the prompter on the script box (the pasted text becomes the episode);

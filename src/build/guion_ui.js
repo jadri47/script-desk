@@ -703,7 +703,7 @@ function openPrompter(mode) {
   gCompute();
   if (!G.R || !G.U.length) return;
   const R = G.R, prefs = ppPrefs();
-  Object.assign(PP, prefs, { on: true, mode, playing: false, started: false, tau: 0, elapsed: 0, last: performance.now(), total: totalRec(), base: Math.max(60, R.wc / (Math.max(1, R.runtimeSec) / 60)), laps: [], lapK: 0, lapStart: 0, pts: [], hudAt: 0, done: false, flashUntil: 0, lock: null });
+  Object.assign(PP, prefs, { on: true, mode, playing: false, started: false, tau: 0, elapsed: 0, last: performance.now(), total: totalRec(), base: Math.max(60, R.wc / (Math.max(1, R.runtimeSec) / 60)), laps: [], lapK: 0, lapStart: 0, pts: [], hudAt: 0, hudHtml: "", done: false, flashUntil: 0, lock: null });
   PP.wpm = Math.round(PP.base);
   const clipIdx = new Set(coldClips().map((c) => c.i));
   const content = G.secs.map((s) => {
@@ -770,11 +770,19 @@ function ppMeasure() {
     return { t0: u.t0, t1: u.t1, y0, y1 };
   }).filter(Boolean).sort((a, b) => a.t0 - b.t0);
   PP.endY = col.scrollHeight;
+  // the scroll runs from the first line to past the last one at one speed (Adrian, 2026-11-27: "no jumps, no text rearrangement")
+  PP.y0 = PP.pts.length ? PP.pts[0].y0 : 0;
+  PP.y1 = PP.pts.length ? PP.pts[PP.pts.length - 1].y1 + PP.lh : PP.y0;
   col.style.transform = prevT; stage.style.transform = prevS;
   PP.lineY = stage.clientHeight * 0.28;
   ppRender(true);
 }
-function ppYAt(tau) {
+// Scroll position: linear in tau, so the text slides at one steady speed (set by PP.wpm through tau's rate). The old map followed
+// each sentence's estimated time: a one-line sentence held the text still, then it jumped; a paragraph gap was crossed in a blink.
+function ppYAt(tau) { return PP.y0 + (PP.y1 - PP.y0) * Math.max(0, Math.min(1, tau / Math.max(0.001, PP.total))); }
+function ppTauAtY(y) { return PP.y1 > PP.y0 ? Math.max(0, Math.min(PP.total, PP.total * (y - PP.y0) / (PP.y1 - PP.y0))) : 0; }
+// Text time ↔ y (the sentences' own estimates): which section is under the reading line, and where a section starts.
+function ppYText(tau) {
   const P = PP.pts;
   if (!P.length) return 0;
   if (tau <= P[0].t0) return P[0].y0;
@@ -786,7 +794,7 @@ function ppYAt(tau) {
   if (!n) return p.y1 + Math.min(PP.lh * 2, (tau - p.t1) * 20);
   return p.y1 + (n.y0 - p.y1) * ((tau - p.t1) / Math.max(0.001, n.t0 - p.t1));
 }
-function ppTauAtY(y) {
+function ppTextAtY(y) {
   const P = PP.pts;
   if (!P.length) return 0;
   if (y <= P[0].y0) return 0;
@@ -798,6 +806,8 @@ function ppTauAtY(y) {
   return PP.total;
 }
 const ppSecIdx = (tau) => { let k = 0; for (const s of G.secs) if (s.t0 <= tau + 0.01) k = s.k; return k; };
+const ppNowText = () => ppTextAtY(ppYAt(PP.tau)); // the text time of what is on the reading line
+const ppTauOfText = (t) => ppTauAtY(ppYText(t)); // the scroll position that puts that text on the line
 function ppFrame(now) {
   if (!PP.on) return;
   const dt = Math.min(0.1, (now - PP.last) / 1000);
@@ -805,7 +815,7 @@ function ppFrame(now) {
   if (PP.playing) {
     PP.elapsed += dt;
     let cap = PP.total;
-    if (PP.mode === "ensayo") cap = Math.min(PP.total, G.secs[PP.lapK].t1);
+    if (PP.mode === "ensayo") cap = Math.min(PP.total, ppTauOfText(G.secs[PP.lapK].t1));
     PP.tau = Math.min(cap, PP.tau + dt * (PP.wpm / PP.base));
     if (PP.mode === "prompter" && PP.tau >= PP.total) { PP.playing = false; PP.done = true; ppWake(false); }
   }
@@ -819,7 +829,7 @@ function ppRender(force, now) {
   now = now || performance.now();
   if (!force && now - PP.hudAt < 200) return;
   PP.hudAt = now;
-  const k = PP.mode === "ensayo" ? PP.lapK : ppSecIdx(PP.tau), s = G.secs[k];
+  const k = PP.mode === "ensayo" ? PP.lapK : ppSecIdx(ppNowText()), s = G.secs[k];
   if (!s) { ppClose(); return; } // (B-038) the sections changed under the prompter (another episode, a cleared script): stop instead of crashing every frame
   const ratio = PP.wpm / PP.base;
   const remain = (PP.total - PP.tau) / ratio, endAt = PP.elapsed + remain, plan = parseMMSS(G.target) ? parseMMSS(G.target) - (totalVideo() - totalRec()) : PP.total;
@@ -829,10 +839,11 @@ function ppRender(force, now) {
     const lap = PP.elapsed - PP.lapStart;
     cells += `<span><small>${h(t("ppLapLbl"))} · ${h(secLabel(s))}</small>${fmtTime(lap)} <em>/ ${fmtTime(s.dur)}</em></span>`;
   } else {
-    cells += `<span><small>${h(t("ppSecLeft"))} · ${h(secLabel(s))}</small>${fmtTime(Math.max(0, (s.t1 - PP.tau) / ratio))}</span>`;
+    cells += `<span><small>${h(t("ppSecLeft"))} · ${h(secLabel(s))}</small>${fmtTime(Math.max(0, (s.t1 - ppNowText()) / ratio))}</span>`;
     cells += `<span><small>${h(t("ppEnd"))}</small>${fmtTime(endAt)} <em class="${Math.abs(dlt) < 5 ? "" : dlt > 0 ? "over" : "under"}">${h(Math.abs(dlt) < 5 ? t("ppOn") : dlt > 0 ? t("ppOver")(fmtTime(dlt)) : t("ppUnder")(fmtTime(-dlt)))}</em></span>`;
   }
-  $("ppHud").innerHTML = cells + (PP.started && !PP.playing && !PP.done ? `<span class="pp-paused">${h(t("ppPaused"))}</span>` : "");
+  const hud = cells + (PP.started && !PP.playing && !PP.done ? `<span class="pp-paused">${h(t("ppPaused"))}</span>` : "");
+  if (hud !== PP.hudHtml) { PP.hudHtml = hud; $("ppHud").innerHTML = hud; } // no DOM work while the scroll runs unless a figure changed
   $("ppWpm").textContent = `${PP.wpm} ${t("ppSpeed")}`;
   $("ppPlay").textContent = PP.playing ? "❚❚" : "▶";
   $("ppPlay").setAttribute("aria-label", t(PP.playing ? "ppPauseLbl" : "ppPlayLbl")); // (jadri47, 2026-10-29: B-021) the glyph alone is no name
@@ -863,8 +874,8 @@ function ppCountdown() {
   PP.countTimer = setTimeout(tick, 1000);
 }
 function ppJump(dir) {
-  const k = Math.max(0, Math.min(G.secs.length - 1, ppSecIdx(PP.tau) + dir));
-  PP.tau = dir < 0 && PP.tau - G.secs[ppSecIdx(PP.tau)].t0 > 2 ? G.secs[ppSecIdx(PP.tau)].t0 : G.secs[k].t0;
+  const cur = ppSecIdx(ppNowText()), k = Math.max(0, Math.min(G.secs.length - 1, cur + dir));
+  PP.tau = ppTauOfText(dir < 0 && ppNowText() - G.secs[cur].t0 > 2 ? G.secs[cur].t0 : G.secs[k].t0);
   ppRender(true);
 }
 function ppLap() {
@@ -873,7 +884,7 @@ function ppLap() {
   PP.lapStart = PP.elapsed;
   PP.lapK++;
   if (PP.lapK >= G.secs.length) { PP.lapK = G.secs.length - 1; ppFinishRehearsal(); return; }
-  PP.tau = G.secs[PP.lapK].t0;
+  PP.tau = ppTauOfText(G.secs[PP.lapK].t0);
   ppFlash(t("ppLap"));
   ppRender(true);
 }
@@ -888,7 +899,7 @@ function ppCmd(c) {
   else if (c === "mirrorV") { PP.mirrorV = !PP.mirrorV; ppSavePrefs(); ppApplyLook(); }
   else if (c === "cues") { PP.cues = !PP.cues; ppSavePrefs(); ppApplyLook(); ppMeasure(); }
   else if (c === "full") { const el = PP.el; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
-  else if (c === "restart") { PP.tau = G.secs[PP.mode === "ensayo" ? PP.lapK : ppSecIdx(PP.tau)].t0; if (PP.mode === "ensayo") PP.lapStart = PP.elapsed; ppRender(true); }
+  else if (c === "restart") { PP.tau = ppTauOfText(G.secs[PP.mode === "ensayo" ? PP.lapK : ppSecIdx(ppNowText())].t0); if (PP.mode === "ensayo") PP.lapStart = PP.elapsed; ppRender(true); }
   else if (c === "exit") ppClose();
 }
 function ppKey(e) {
